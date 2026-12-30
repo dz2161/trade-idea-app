@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Day trade planner</title>
+<meta name="claude:search" content="A paper-trading day trade planner for Bitcoin, stocks and ETFs. Pick or add a ticker, set risk, stop, target and fees, and see position size, a candlestick chart with trade levels, break-even win rate, a rule replay and a paper trade log. White page with a yellow key figure. Also called a position size calculator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f3f5f7);--mute:light-dark(#56616c,#a5b0ba);--line:light-dark(#d9dee3,#323b44);--soft:light-dark(#f3f4f5,#1a2027);--up:light-dark(#0b7a6b,#35b8a3);--down:light-dark(#c2303f,#f0737d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:24px max(16px,3vw) 56px}
+h1{font-size:32px;line-height:1.05;margin:0 0 6px}h2{font-size:22px;line-height:1.2;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}.m{color:var(--mute);font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--mute);border-radius:6px;min-height:44px;padding:8px 12px;width:100%}
+button{width:auto;cursor:pointer;font-weight:600}button.go,button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:3px solid #d9a900;outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600}label input,label select,label textarea{margin-top:4px;font-size:16px;font-weight:400}
+label.c{display:flex;gap:10px;align-items:center;min-height:44px}label.c input{width:22px;min-height:22px;margin:0}
+.tick{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.top{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:28px}
+.head{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}.head b{font-size:26px}
+#chart{width:100%;height:380px;display:block;touch-action:pan-y}#tip{min-height:22px;font-size:14px;font-variant-numeric:tabular-nums}
+.key{background:#ffd84a;color:#101418;padding:18px 20px;border-radius:6px}.key b{display:block;font-size:44px;line-height:1.1}
+dl{margin:14px 0;display:grid;grid-template-columns:1fr auto;gap:0}dt,dd{margin:0;padding:8px 0;border-bottom:1px solid var(--line)}dd{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+section{margin-top:40px;border-top:2px solid var(--ink);padding-top:18px}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;align-items:end;margin:14px 0}
+.big{display:flex;flex-wrap:wrap;gap:14px 40px;margin:14px 0}.big b{display:block;font-size:28px;line-height:1.15}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}td input{width:110px}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:44px;padding:10px 0}#msg,#amsg{font-weight:600;min-height:24px}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}#chart{height:300px}}
+</style></head><body><main>
+<h1>Day trade planner</h1>
+<p class="m">Paper trading only: no real orders are sent. Prices are a saved snapshot, not live.</p>
+<div class="tick" id="tick" role="group" aria-label="Ticker"></div>
+<div class="top"><div>
+<div class="head"><b id="nm"></b><span id="px"></span><span class="m" id="rg"></span></div>
+<svg id="chart" role="img" aria-label="Daily candlesticks with entry, stop and target"></svg>
+<div id="tip" class="m"></div>
+<details><summary>Show prices as a table</summary><div class="scroll" id="tbl"></div></details>
+</div><div>
+<div class="key">Position size<b id="pos"></b><span id="units"></span></div>
+<dl id="out"></dl><p class="m" id="note"></p>
+<button class="go" id="buy">Open paper trade</button><p id="msg" role="status"></p>
+</div></div>
+<section><h2>Your inputs</h2><p class="m">Stop and target start at about 45% and 68% of the ticker's typical daily swing. Fee, stop, target and entry are kept per ticker.</p>
+<div class="f">
+<label>Account ($)<input id="acct" type="number" min="1" step="any" inputmode="decimal"></label>
+<label>Risk per trade (%)<input id="risk" type="number" min="0.01" max="100" step="any" inputmode="decimal"></label>
+<label>Entry price ($)<input id="entry" type="number" min="0" step="any" inputmode="decimal"></label>
+<label>Stop below entry (%)<input id="stop" type="number" min="0.01" max="99" step="any" inputmode="decimal"></label>
+<label>Target above entry (%)<input id="tgt" type="number" min="0.01" step="any" inputmode="decimal"></label>
+<label>Fee per side (%)<input id="fee" type="number" min="0" step="any" inputmode="decimal"></label>
+<label class="c"><input id="frac" type="checkbox">Fractional units</label>
+<label class="c"><input id="lock" type="checkbox">Stop after one loss a day</label>
+<button id="reset">Reset this ticker</button></div></section>
+<section><h2>Entry rule replay</h2><p class="m">These rules are placeholders to test, not signals from your video. Each trade buys at the day's open and exits at the stop, the target or the close. If a day touched both, it counts as a stop. Real fills can be worse, and a month of data can't prove a rule works.</p>
+<div class="f"><label>Buy at the open<select id="rule"><option value="all">Every day</option><option value="up">After an up day</option><option value="dn">After a down day</option><option value="avg">When the open is above the 5-day average close</option></select></label></div>
+<div class="big" id="rep"></div></section>
+<section><h2>Paper trades</h2><div class="scroll" id="log"></div></section>
+<section><h2>Add any security</h2><p class="m">Paste daily rows as date, open, high, low, close, oldest or newest first. A CSV export with columns in that order works. You need at least 5 days.</p>
+<div class="f"><label>Ticker<input id="asym" maxlength="12" autocomplete="off"></label><label>Type<select id="atype"><option value="stock">Stock or ETF</option><option value="crypto">Crypto</option></select></label></div>
+<label>Daily prices<textarea id="arows" rows="6" placeholder="2026-12-29,141.86,143.15,139.33,140.11"></textarea></label>
+<div class="f"><button class="go" id="add">Add ticker</button><button id="del">Remove current ticker</button></div><p id="amsg" role="status"></p>
+<p class="m">Sizing here suits things you buy outright, in US dollars. Options, futures, bonds, short selling and borrowed money need different math.</p></section>
+<p class="m" style="margin-top:32px">Most day traders lose money. This is a calculator, not financial advice. Bitcoin: CoinMarketCap, 30 days to Dec 29, 2026 (UTC), with a quote from 03:08 UTC on Dec 30. SPY, NVDA and TSLA: <a href="https://bigdata.com" style="color:inherit">Bigdata.com</a>, Nov 30 to Dec 29, 2026.</p>
+</main><script>{
+const R=s=>s.trim().split('\n').map(l=>{const a=l.split(',');return[a[0],...a.slice(1).map(Number)]});
+const SEED={BTC:{n:'Bitcoin',t:'crypto',q:48194,d:R(`2026-11-30,59959,60559,57810,59536
+2026-12-01,59536,61417,59203,59622
+2026-12-02,59622,60655,58740,58868
+2026-12-03,58868,59564,50785,52761
+2026-12-04,52761,53517,41949,45358
+2026-12-05,45358,45845,40864,43018
+2026-12-06,43018,47245,42901,46409
+2026-12-07,46409,48721,45854,47403
+2026-12-08,47403,48132,46183,47298
+2026-12-09,47298,51023,46805,50420
+2026-12-10,50420,50432,46659,46877
+2026-12-11,46877,47396,45646,46930
+2026-12-12,46930,48235,46915,47602
+2026-12-13,47602,48661,47433,47586
+2026-12-14,47586,47986,45074,45697
+2026-12-15,45697,46051,43647,44234
+2026-12-16,44234,45168,42478,43989
+2026-12-17,43989,46441,43819,44773
+2026-12-18,44773,46154,43818,45703
+2026-12-19,45703,47420,45678,47047
+2026-12-20,47047,47361,45712,46406
+2026-12-21,46406,46439,44472,44984
+2026-12-22,44984,49483,44620,47984
+2026-12-23,47984,48069,46096,46999
+2026-12-24,46999,49911,46879,49187
+2026-12-25,49187,50651,49086,49856
+2026-12-26,49856,50077,48648,49298
+2026-12-27,49298,50280,48912,49237
+2026-12-28,49237,49388,47682,48965
+2026-12-29,48965,49234,47690,48033`)},
+SPY:{n:'S&P 500 ETF',t:'stock',d:R(`2026-11-30,731.83,735.74,728.83,732.92
+2026-12-01,735.52,740.24,733.44,739.05
+2026-12-02,737.95,741.32,736.75,738.86
+2026-12-03,733.1,740.74,732.98,739.18
+2026-12-04,734.11,736.2,725.67,728.08
+2026-12-07,724.86,725.64,718.92,721.14
+2026-12-08,722.79,725.82,719.36,724.36
+2026-12-09,722.22,727.64,714.55,724.75
+2026-12-10,717.96,725.58,702.75,703.5
+2026-12-11,702.84,711.43,701.79,705.29
+2026-12-14,707.55,711.64,697.33,697.43
+2026-12-15,701.15,701.89,688.45,688.57
+2026-12-16,691.9,698.62,687.76,696.15
+2026-12-17,704.91,719.24,704.86,719.14
+2026-12-18,716.97,728.45,714.69,727.39
+2026-12-21,731.34,733.45,728.35,731.48
+2026-12-22,728.9,729.06,724.55,728.7
+2026-12-23,728.51,734.82,726.94,734.44
+2026-12-24,736.62,740.47,736.27,740.23
+2026-12-28,736.55,739.12,734.78,738.58
+2026-12-29,737.67,738.67,734.55,736.27`)},
+NVDA:{n:'NVIDIA',t:'stock',d:R(`2026-11-30,147.32,153.47,146.88,152.55
+2026-12-01,157.04,159.98,155.57,156.67
+2026-12-02,153.1,153.43,149.22,151.72
+2026-12-03,146.17,152.33,146.1,150.57
+2026-12-04,140.05,141.18,136.51,138.81
+2026-12-07,129.68,132.46,126.54,130.87
+2026-12-08,130.77,132.93,128.75,129.86
+2026-12-09,129.96,134.39,128.76,132.82
+2026-12-10,130.74,132.89,125.08,125.57
+2026-12-11,125.35,128.92,123.88,127.53
+2026-12-14,127.31,129.67,123.54,123.62
+2026-12-15,123.14,123.57,119.11,119.22
+2026-12-16,121.57,124.44,118.25,123.28
+2026-12-17,130.41,138.46,130.35,137.77
+2026-12-18,137.69,141.72,134.57,141.22
+2026-12-21,145.02,145.93,140.19,141.44
+2026-12-22,134.9,136.45,133.89,134.93
+2026-12-23,133.91,141.33,133.61,140.81
+2026-12-24,140.02,143.57,139.88,141.83
+2026-12-28,138.66,142.29,137.71,141.85
+2026-12-29,141.86,143.15,139.33,140.11`)},
+TSLA:{n:'Tesla',t:'stock',d:R(`2026-11-30,415.02,417,404.11,413.73
+2026-12-01,417.75,425.66,413.13,424.46
+2026-12-02,419.93,427.86,415.43,424.59
+2026-12-03,420.07,430.5,418.08,424.76
+2026-12-04,420.31,424.57,408.35,410.65
+2026-12-07,370.81,371.6,357.7,368.12
+2026-12-08,360.03,366.54,351.93,364.7
+2026-12-09,359.58,361.2,348.17,349.02
+2026-12-10,349.3,362.45,345.75,347.87
+2026-12-11,345.82,352.95,343.6,349.17
+2026-12-14,357.1,370.58,349.03,362.57
+2026-12-15,375.69,379.02,365.65,366.18
+2026-12-16,371.49,371.63,358.93,363.56
+2026-12-17,373.05,381.13,371.08,376.03
+2026-12-18,375.5,393.82,374.59,393.33
+2026-12-21,401.61,406.2,391.31,391.54
+2026-12-22,387.29,393.13,382.68,392.16
+2026-12-23,391.64,394.99,385.16,394.02
+2026-12-24,399.25,399.5,393,393.52
+2026-12-28,389.03,391.25,379.78,385.83
+2026-12-29,385.59,389.6,382.97,384.24`)}};
+const $=i=>document.getElementById(i),KEY='day-trade-planner-1',hot=window.claude?.hot;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const usd=(v,p=2)=>(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:p,maximumFractionDigits:p});
+const price=v=>usd(v,v<1?6:v>=10000?0:2);
+const med=a=>{a=[...a].sort((x,y)=>x-y);const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2};
+const day=()=>new Date().toLocaleDateString('en-CA');
+let S={sym:'BTC',acct:1000,risk:1,frac:true,lock:true,rule:'all',cfg:{},own:{},log:[],draft:{}},P=null;
+const all=()=>({...SEED,...S.own}),swing=a=>med(a.d.map(r=>(r[2]-r[3])/r[1]*100));
+const defs=a=>{const s=Math.max(.1,Math.round(swing(a)*4.5)/10);return{entry:a.q||a.d.at(-1)[4],stop:s,tgt:+(s*1.5).toFixed(2),fee:a.t=='crypto'?.25:0}};
+const cfg=()=>S.cfg[S.sym]??=defs(all()[S.sym]);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+function plan(){const c=cfg(),n=[S.acct,S.risk,c.entry,c.stop,c.tgt];if(n.some(v=>!(v>0))||!(c.fee>=0)||c.stop>=100||S.risk>100)return null;
+ const f=c.fee/100,cash=S.acct/(1+f);let pos=Math.min(S.acct*S.risk/c.stop,cash),u=pos/c.entry;const capped=S.acct*S.risk/c.stop>cash;
+ if(!S.frac){u=Math.floor(u+1e-9);pos=u*c.entry}
+ const fees=x=>pos*f*(2+x/100),loss=pos*c.stop/100+fees(-c.stop),win=pos*c.tgt/100-fees(c.tgt);
+ return{c,pos,u,capped,loss,win,rt:fees(0),be:win>0?loss/(win+loss)*100:null,sp:c.entry*(1-c.stop/100),tp:c.entry*(1+c.tgt/100)}}
+function replay(d,p,rule){const f=p.c.fee/100,o=[];d.forEach((r,i)=>{const y=d[i-1];
+ if(rule=='up'&&!(y&&y[4]>y[1])||rule=='dn'&&!(y&&y[4]<y[1])||rule=='avg'&&!(i>=5&&r[1]>d.slice(i-5,i).reduce((s,x)=>s+x[4],0)/5))return;
+ const x=r[3]<=r[1]*(1-p.c.stop/100)?-p.c.stop:r[2]>=r[1]*(1+p.c.tgt/100)?p.c.tgt:(r[4]/r[1]-1)*100;
+ o.push(p.pos*x/100-p.pos*f*(2+x/100))});return o}
+function draw(){const s=$('chart'),W=s.clientWidth,H=s.clientHeight,a=all()[S.sym],d=a.d.slice(-60);if(!W)return;
+ const L=P?[['Target',P.tp,'var(--up)'],['Entry',P.c.entry,'var(--ink)'],['Stop',P.sp,'var(--down)']]:[];
+ const vis=L.filter(l=>l[1]>0),lo=Math.min(...d.map(r=>r[3]),...vis.map(l=>l[1])),hi=Math.max(...d.map(r=>r[2]),...vis.map(l=>l[1]));
+ const rt=W<500?112:140,y=v=>14+(hi-v)/(hi-lo||1)*(H-46),st=(W-rt)/d.length,w=Math.max(2,Math.min(14,st*.62));let h='';
+ d.forEach((r,i)=>{const x=(i+.5)*st,up=r[4]>=r[1],c=up?'var(--up)':'var(--down)',t=y(Math.max(r[1],r[4])),b=y(Math.min(r[1],r[4]));
+  h+=`<line x1="${x}" x2="${x}" y1="${y(r[2])}" y2="${y(r[3])}" stroke="${c}" stroke-width="1.5"/><rect x="${x-w/2}" y="${t}" width="${w}" height="${Math.max(1.5,b-t)}" rx="1.5" fill="${up?'var(--bg)':c}" stroke="${c}" stroke-width="1.5"/>`});
+ let ly=vis.map(l=>y(l[1]));for(let i=1;i<ly.length;i++)ly[i]=Math.max(ly[i],ly[i-1]+18);const ov=ly.length?ly.at(-1)-(H-32):0;if(ov>0)ly=ly.map(v=>v-ov);
+ vis.forEach((l,i)=>h+=`<line x1="0" x2="${W-rt+4}" y1="${y(l[1])}" y2="${y(l[1])}" stroke="${l[2]}" stroke-width="1.5" stroke-dasharray="${i==1?'none':'5 4'}"/><text x="${W-rt+9}" y="${ly[i]+5}" font-size="13" font-weight="600" fill="var(--ink)">${l[0]} ${price(l[1])}</text>`);
+ [0,d.length-1].forEach((i,k)=>h+=`<text x="${k?W-rt:0}" y="${H-6}" text-anchor="${k?'end':'start'}" font-size="13" fill="var(--mute)">${esc(d[i][0])}</text>`);
+ s.innerHTML=h+`<line id="cx" y1="8" y2="${H-26}" stroke="var(--mute)" visibility="hidden"/>`;
+ const show=i=>{const r=d[i];$('tip').textContent=`${r[0]}  open ${price(r[1])}, high ${price(r[2])}, low ${price(r[3])}, close ${price(r[4])}`};show(d.length-1);
+ s.onpointermove=e=>{const i=Math.max(0,Math.min(d.length-1,Math.floor((e.clientX-s.getBoundingClientRect().left)/st))),c=$('cx'),x=(i+.5)*st;c.setAttribute('x1',x);c.setAttribute('x2',x);c.setAttribute('visibility','visible');show(i)};
+ s.onpointerleave=()=>{$('cx').setAttribute('visibility','hidden');show(d.length-1)}}
+const held=()=>S.log.filter(t=>t.exit==null).reduce((s,t)=>s+t.pos*(1+t.fee/100),0);
+const pnl=t=>t.u*(t.exit-t.entry)-(t.pos+t.u*t.exit)*t.fee/100;
+function calc(){P=plan();const a=all()[S.sym],m=swing(a);
+ $('nm').textContent=a.n==S.sym?S.sym:`${a.n} (${S.sym})`;$('px').textContent=price(a.q||a.d.at(-1)[4]);$('rg').textContent=`Typical daily swing ${m.toFixed(1)}%`;
+ if(!P){$('pos').textContent='-';$('units').textContent='Check your inputs';$('out').innerHTML='';$('note').textContent='Amounts must be above zero, risk at most 100% and stop under 100%.';$('rep').innerHTML=''}
+ else{$('pos').textContent=usd(P.pos);$('units').textContent=`${P.u.toLocaleString('en-US',{maximumFractionDigits:6})} ${S.sym}`;
+ $('out').innerHTML=[['Loss if stopped, with fees',usd(-P.loss)],['Gain at target, after fees',usd(P.win)],['Fees per round trip',usd(P.rt)],['Fees over 21 trades',usd(P.rt*21)],['Wins needed to break even',P.pos==0?'-':P.be==null?'Not possible':P.be.toFixed(0)+'%']].map(r=>`<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('');
+ const n=[];if(!P.pos)n.push('One whole unit costs more than this plan allows. Turn on fractional units.');if(P.capped)n.push('Size is capped by your cash, because no borrowing is assumed.');if(P.c.stop<m/3)n.push('This stop is tight for the usual daily swing, so normal movement may hit it.');if(P.c.tgt>m)n.push('The target is larger than a typical full day\'s swing.');n.push('A fast drop can lose more than the stop.');$('note').textContent=n.join(' ');
+ const r=replay(a.d,P,S.rule),w=r.filter(v=>v>0).length;$('rep').innerHTML=!r.length||!P.pos?'<p>No trades to replay.</p>':[['Trades',r.length],['Won',`${w} (${Math.round(w/r.length*100)}%)`],['Net result',usd(r.reduce((x,y)=>x+y,0))],['Worst trade',usd(Math.min(...r))]].map(x=>`<div>${x[0]}<b>${x[1]}</b></div>`).join('')}
+ $('buy').disabled=!P||!P.pos;draw();save()}
+function table(){$('tbl').innerHTML='<table><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr>'+[...all()[S.sym].d].reverse().map(r=>`<tr><td>${esc(r[0])}</td>${r.slice(1).map(v=>`<td>${price(v)}</td>`).join('')}</tr>`).join('')+'</table>'}
+function log(){const done=S.log.filter(t=>t.exit!=null);$('log').innerHTML=!S.log.length?'<p>No paper trades yet. Set your inputs, then choose Open paper trade.</p>':`<p>Closed result: <b>${usd(done.reduce((s,t)=>s+pnl(t),0))}</b> over ${done.length} ${done.length==1?'trade':'trades'}</p><table><tr><th>Ticker</th><th>Opened</th><th>Size</th><th>Entry</th><th>Stop</th><th>Target</th><th>Exit</th><th>Result</th><th></th></tr>`+S.log.map((t,i)=>`<tr><td>${esc(t.sym)}</td><td>${esc(t.on)}</td><td>${usd(t.pos)}</td><td>${price(t.entry)}</td><td>${price(t.sp)}</td><td>${price(t.tp)}</td>`+(t.exit==null?`<td><input id="x${i}" type="number" min="0" step="any" aria-label="Exit price for ${esc(t.sym)}"></td><td><button data-c="${i}">Close</button></td>`:`<td>${price(t.exit)}</td><td>${usd(pnl(t))}</td>`)+`<td><button data-d="${i}">Delete</button></td></tr>`).join('')+'</table>'}
+function fill(){const c=cfg();for(const k of['entry','stop','tgt','fee'])$(k).value=c[k]||(k=='fee'?0:'');for(const k of['acct','risk','rule'])$(k).value=S[k];for(const k of['frac','lock'])$(k).checked=S[k]}
+function tabs(){$('tick').innerHTML=Object.keys(all()).map(k=>`<button data-s="${esc(k)}" aria-pressed="${k==S.sym}">${esc(k)}</button>`).join('')+'<button id="jump">Add a ticker</button>';$('del').disabled=!S.own[S.sym]}
+function render(){tabs();fill();table();calc();log()}
+const go=s=>{S.sym=s;$('msg').textContent='';render()};
+$('tick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id=='jump'){$('asym').scrollIntoView({block:'center'});$('asym').focus()}else go(b.dataset.s)};
+for(const k of['entry','stop','tgt','fee'])$(k).oninput=e=>{cfg()[k]=e.target.value===''?NaN:+e.target.value;calc()};
+for(const k of['acct','risk'])$(k).oninput=e=>{S[k]=+e.target.value;calc()};
+for(const k of['frac','lock'])$(k).onchange=e=>{S[k]=e.target.checked;calc()};
+$('rule').onchange=e=>{S.rule=e.target.value;calc()};
+$('reset').onclick=()=>{delete S.cfg[S.sym];render()};
+$('buy').onclick=()=>{const t=day(),m=$('msg');if(S.lock&&S.log.some(x=>x.off==t&&pnl(x)<0))return m.textContent='You already took a loss today, so your rule says stop.';
+ if(held()+P.pos*(1+P.c.fee/100)>S.acct+.005)return m.textContent='Not enough cash left: close an open paper trade first.';
+ S.log.unshift({sym:S.sym,on:t,pos:P.pos,u:P.u,entry:P.c.entry,sp:P.sp,tp:P.tp,fee:P.c.fee,exit:null});m.textContent='Paper trade opened. Close it in the log below.';log();save()};
+$('log').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d)S.log.splice(+b.dataset.d,1);else{const i=+b.dataset.c,v=+$('x'+i).value;if(!(v>0))return $('x'+i).focus();S.log[i].exit=v;S.log[i].off=day()}log();save()};
+for(const k of['asym','atype','arows'])$(k).oninput=e=>{S.draft[k]=e.target.value;save()};
+$('add').onclick=()=>{const s=$('asym').value.trim().toUpperCase(),m=$('amsg');if(!/^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(s))return m.textContent='Enter a ticker using letters, numbers, dots or dashes.';if(SEED[s])return m.textContent=s+' is already built in.';
+ const lines=$('arows').value.trim().split(/\r?\n/).filter(Boolean),d=[];for(const[i,l]of lines.entries()){const a=l.split(/[,\t;]/).map(x=>x.trim().replace(/^"|"$/g,'').replace(/^\$/,'')),v=a.slice(1,5).map(Number);
+ if(!i&&v.some(isNaN))continue;if(!/^\d{4}-\d\d-\d\d/.test(a[0])||v.length<4||v.some(x=>!(x>0))||v[1]<Math.max(v[0],v[3])||v[2]>Math.min(v[0],v[3]))return m.textContent=`Line ${i+1} isn't valid. Use a date like 2026-12-29, then open, high, low and close without thousands commas.`;d.push([a[0].slice(0,10),...v])}
+ if(d.length<5)return m.textContent='Add at least 5 days of prices.';d.sort((a,b)=>a[0]<b[0]?-1:1);S.own[s]={n:s,t:$('atype').value,d:d.slice(-400)};delete S.cfg[s];S.draft={};$('asym').value=$('arows').value='';m.textContent=s+' added.';go(s);scrollTo({top:0})};
+$('del').onclick=()=>{const s=S.sym;delete S.own[s];delete S.cfg[s];$('amsg').textContent=s+' removed.';go('BTC')};
+const start=x=>{try{S={...S,...(x?.sym?x:JSON.parse(localStorage.getItem(KEY)||'{}'))}}catch{}if(!all()[S.sym])S.sym='BTC';for(const k in S.draft)if($(k))$(k).value=S.draft[k];render();const ro=new ResizeObserver(draw);ro.observe($('chart'))};
+hot?.snapshot?.(()=>S);hot?.ready?hot.ready(start):start(hot?.data);
+}</script></body></html>
